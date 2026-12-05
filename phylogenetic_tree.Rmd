@@ -1,0 +1,90 @@
+---
+title: "phylogenetic_tree"
+output: html_document
+date: "2026-11-24"
+---
+
+```{r}
+library(ape)
+library(phangorn)
+```
+
+```{r}
+rpoB_alignment <- phangorn::read.phyDat("rpoB_aligned.fasta",format = "fasta",type = "AA")
+
+# Keep only the sequence ID from each FASTA header
+names(rpoB_alignment) <- sub("[[:space:]].*$", "", names(rpoB_alignment))
+rpoB_distances <- phangorn::dist.ml(rpoB_alignment, model = "JTT")
+rpoB_nj <- ape::nj(rpoB_distances)
+rpoB_rooted <- ape::root(rpoB_nj,outgroup = "NP_418414.1",
+ resolve.root = TRUE)
+
+ape::Ntip(rpoB_rooted)
+ape::is.rooted(rpoB_rooted)
+
+plot_tree <- rpoB_rooted
+
+new_labels <- c(
+  # Group 1 references
+  WP_012578318.1 = "Bifidobacterium longum (WP_012578318.1)",
+  WP_251868742.1 = "Bifidobacterium breve (WP_251868742.1)",
+  MFQ9082065.1 = "Bifidobacterium bifidum (MFQ9082065.1)",
+  WP_013582405.1 = "Bifidobacterium longum (WP_013582405.1)",
+
+  # Group 2 references
+  WP_096798595.1 = "Brachybacterium ginsengisoli (WP_096798595.1)",
+  MGP5079620.1 = "Brachybacterium alimentarium (MGP5079620.1)",
+  WP_209889243.1 = "Brachybacterium fresconis (WP_209889243.1)",
+  MGO1353694.1 = "Brachybacterium tyrofermentans (MGO1353694.1)",
+
+  # Group 3 references
+  WP_033609627.1 = "Lactiplantibacillus paraplantarum (WP_033609627.1)",
+  MCH7258398.1 = "Lactiplantibacillus sp. ME-2 (MCH7258398.1)",
+  MIR9079066.1 = "Lactiplantibacillus argentoratensis (MIR9079066.1)",
+  WP_058011659.1 = "Lactiplantibacillus plantarum (WP_058011659.1)",
+
+  # Group 4 references
+  WP_327759653.1 = "Staphylococcus aureus (WP_327759653.1)",
+  WP_041613831.1 = "Staphylococcus pasteuri (WP_041613831.1)",
+  WP_129065494.1 = "Macrococcus sp. DPC7161 (WP_129065494.1)",
+  WP_077140926.1 = "Abyssicoccus albus (WP_077140926.1)",
+
+  # Group 5 references
+  WP_012751038.1 = "Micrococcus luteus (WP_012751038.1)",
+  WP_184169854.1 = "Micrococcus endophyticus (WP_184169854.1)",
+  WP_425724958.1 = "Micrococcus porci (WP_425724958.1)",
+  WP_067188465.1 = "Micrococcus lylae (WP_067188465.1)",
+
+  # Representative sequences
+  outlet_02_seq053 = "Group 1 (outlet_02_seq053)",
+  outlet_05_seq074 = "Group 2 (outlet_05_seq074)",
+  outlet_08_seq092 = "Group 3 (outlet_08_seq092)",
+  outlet_01_seq068 = "Group 4 (outlet_01_seq068)",
+  outlet_05_seq033 = "Group 5 (outlet_05_seq033)",
+
+  # Outgroup
+  
+  NP_418414.1 = "Escherichia coli K-12 (outgroup, NP_418414.1)")
+for (i in seq_along(new_labels)) {
+  label_tips <- which(plot_tree$tip.label == names(new_labels)[i])
+  plot_tree$tip.label[label_tips] <- new_labels[i]
+}
+
+outgroup_tip <- match("NP_418414.1", rpoB_rooted$tip.label)
+tip_colours <- rep("black", length(rpoB_rooted$tip.label))
+tip_colours[outgroup_tip] <- "darkgreen"
+branch_colours <- rep("black", nrow(rpoB_rooted$edge))
+branch_colours[rpoB_rooted$edge[, 2] == outgroup_tip] <- "darkgreen"
+
+# Preview the labelled tree
+plot(plot_tree, tip.color = tip_colours, edge.color = branch_colours, cex = 0.7)
+
+ape::add.scale.bar()
+```
+
+
+
+
+
+
+

@@ -1,0 +1,182 @@
+---
+title: "Assessment3"
+output: html_document
+date: "2026-11-21"
+---
+
+```{r}
+library(ape)
+library(ggplot2)
+library(cluster)
+```
+
+
+```{r}
+#1 Open the aligned DNA sequences and examine them.
+dna_aligned <- read.dna("aligned_sequences.fasta.txt", format = "fasta")
+dim(dna_aligned)
+
+
+```
+
+```{r}
+# Display the DNA sequence alignment
+image(dna_aligned, show.labels = FALSE)
+```
+
+
+```{r}
+#2 Read the original DNA sequences
+dna_sequences <- read.dna("all_sequences.fasta", format = "fasta", as.matrix = FALSE)
+length(dna_sequences)
+```
+
+```{r}
+#3 Calculate THE DNA distances
+dna_dist <- dist.dna(dna_aligned,model = "raw", pairwise.deletion = TRUE)
+summary(dna_dist)
+```
+
+```{r}
+#4 coordinates analysis
+pcoa_result <- cmdscale(dna_dist, k = 5, eig = TRUE)
+coords_5axes <- pcoa_result$points
+# Use the first two axes for the plots
+coords <- coords_5axes[, 1:2, drop = FALSE]
+head(coords)
+
+eig <- pcoa_result$eig
+axis_pct <- 100 * eig[1:2] / sum(eig[eig > 0])
+round(axis_pct, 1)
+```
+
+```{r}
+# 5 the PCoA
+
+plot_data <- data.frame(sequence_id = rownames(coords),
+  PCoA1 = coords[, 1],
+  PCoA2 = coords[, 2],
+  outlet = factor(sub("_seq.*$", "", rownames(coords))))
+
+x_label <- paste0("PCoA 1 (", round(axis_pct[1], 1), "%)")
+y_label <- paste0("PCoA 2 (", round(axis_pct[2], 1), "%)")
+
+ggplot(plot_data, aes(x = PCoA1, y = PCoA2, colour = outlet)) +
+  geom_point(size = 2.5) +
+  labs(title = "PCoA of bacterial DNA sequences by food outlet",
+    x = x_label,
+    y = y_label,
+    colour = "Food Outlet")+theme_classic()
+
+```
+
+```{r}
+# 6 Compare k-means solutions using silhouette analysis
+k_values <- 2:10
+dist_2axes <- dist(coords)
+dist_5axes <- dist(coords_5axes)
+scores_2axes <- numeric(length(k_values))
+scores_5axes <- numeric(length(k_values))
+fits_2axes <- vector("list", length(k_values))
+fits_5axes <- vector("list", length(k_values))
+
+# Compare solutions using the first two axes
+set.seed(42)
+for (i in seq_along(k_values)) {
+  fit <- kmeans(coords, centers = k_values[i], nstart = 25)
+  fits_2axes[[i]] <- fit
+  sil <- silhouette(fit$cluster, dist_2axes)
+  scores_2axes[i] <- mean(sil[, "sil_width"])
+}
+
+# Compare solutions using the first five axes
+set.seed(42)
+
+for (i in seq_along(k_values)) {
+  fit <- kmeans(coords_5axes, centers = k_values[i], nstart = 25)
+  fits_5axes[[i]] <- fit
+  sil <- silhouette(fit$cluster, dist_5axes)
+  scores_5axes[i] <- mean(sil[, "sil_width"])
+}
+
+data.frame(k = k_values,mean_silhouette_2axes = round(scores_2axes, 3),mean_silhouette_5axes = round(scores_5axes, 3))
+
+plot(k_values, scores_5axes,type = "b",pch = 19,
+  xlab = "Number of clusters (k)",
+  ylab = "Mean silhouette width",
+  main = "Choosing the number of clusters")
+
+best_index_2axes <- which.max(scores_2axes)
+best_index_5axes <- which.max(scores_5axes)
+
+best_k <- k_values[best_index_5axes]
+best_k
+
+```
+
+```{r}
+best_fit <- fits_5axes[[best_index_5axes]]
+group_labels <- paste("Group", seq_len(best_k))
+
+plot_data$group <- factor(best_fit$cluster,levels = seq_len(best_k),labels = group_labels)
+
+#Compare membership between the two-axis and five-axis solutions
+table( "Two-axis group" = fits_2axes[[best_index_2axes]]$cluster,
+  "Five-axis group" = plot_data$group)
+
+#Plot the first two PCoA axes, coloured by sequence group
+ggplot(plot_data, aes(x = PCoA1, y = PCoA2, colour = group)) +
+  geom_point(size = 2.5) +
+  labs(title = "PCoA of bacterial DNA sequences by sequence group",
+    x = x_label,
+    y = y_label,
+    colour = "Sequence Group") + theme_classic()
+```
+
+```{r}
+#8 Compare sequence groups across food outlets
+outlet_group_counts <- table( "Food outlet" = plot_data$outlet, "Sequence group" = plot_data$group)
+outlet_group_counts
+```
+
+```{r}
+#9 Select one representative sequence per group
+distance_matrix <- as.matrix(dna_dist)
+ids_by_group <- split(plot_data$sequence_id, plot_data$group)
+
+representatives <- list()
+for (i in seq_along(ids_by_group)) {
+  ids <- ids_by_group[[i]]
+
+  if (length(ids) == 1) {
+    representatives[[names(ids_by_group)[i]]] <- data.frame(
+      sequence_id = ids,
+      mean_distance = NA_real_)
+  } else {
+    group_dist <- distance_matrix[ids, ids, drop = FALSE]
+    mean_dist <- rowSums(group_dist) / (length(ids) - 1)
+    best <- which.min(mean_dist)
+
+    representatives[[names(ids_by_group)[i]]] <- data.frame(
+      sequence_id = ids[best],
+      mean_distance = unname(mean_dist[best]))
+  }
+}
+representative_table <- do.call(rbind, representatives)
+representative_table
+```
+
+```{r}
+# 10 Export the representative DNA sequences
+representative_ids <- representative_table$sequence_id
+stopifnot(
+  length(representative_ids) == best_k,
+  all(representative_ids %in% names(dna_sequences)))
+
+write.dna(
+  dna_sequences[representative_ids],
+  file = "representative_sequences_final.fasta",
+  format = "fasta")
+sum(startsWith(readLines("representative_sequences_final.fasta"), ">"))
+```
+
